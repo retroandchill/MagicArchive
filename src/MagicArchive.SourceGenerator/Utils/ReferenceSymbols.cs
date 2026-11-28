@@ -556,14 +556,17 @@ public sealed class ReferenceSymbols
                                 propertySymbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
                             var propertySyntax = declaringSyntax as PropertyDeclarationSyntax;
                             var hasBackingField = propertySyntax?.HasBackingField() ?? (symbol.IsRecord && declaringSyntax is ParameterSyntax);
-                            if (
-                                (propertySymbol.DeclaredAccessibility != Accessibility.Public
-                                 && !propertySymbol.HasAttribute<ArchiveIncludeAttribute>()
-                                 || propertySymbol.GetMethod.DeclaredAccessibility == Accessibility.Public
-                                 && !propertySymbol.HasAttribute<ArchiveIgnoreAttribute>())
-                                && !hasBackingField
-                            )
-                                return BlittableTypeInfo.NotBlittable;
+                            var isIncluded = (propertySymbol.DeclaredAccessibility != Accessibility.Public
+                                              && propertySymbol.HasAttribute<ArchiveIncludeAttribute>())
+                                || (propertySymbol.DeclaredAccessibility == Accessibility.Public
+                                    && !propertySymbol.HasAttribute<ArchiveIgnoreAttribute>());
+                            switch (hasBackingField)
+                            {
+                                case false when isIncluded:
+                                case true when !isIncluded:
+                                    return BlittableTypeInfo.NotBlittable;
+                            }
+
                             break;
                         }
                     }
