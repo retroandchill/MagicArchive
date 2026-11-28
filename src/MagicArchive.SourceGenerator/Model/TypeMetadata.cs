@@ -116,7 +116,7 @@ public class TypeMetadata
         IsValueType = symbol.IsValueType;
         IsBlittable = _reference.KnownTypes.GetBlittableTypeInfo(symbol).IsBlittable;
         IsInterfaceOrAbstract = symbol.TypeKind is TypeKind.Interface || symbol.IsAbstract;
-        IsUnion = symbol.HasAttribute<ArchivableUnionAttribute>() || symbol.IsUnion;
+        IsUnion = symbol.HasAttribute<ArchivableUnionAttribute>() || (symbol.IsUnion && GenerateType == GenerateType.Union);
         IsTypeUnion = symbol.IsUnion;
         IsRecord = symbol.IsRecord;
         OnSerializing = CollectMethods<ArchivableOnSerializingAttribute>(IsValueType, false);
@@ -124,7 +124,7 @@ public class TypeMetadata
         OnDeserializing = CollectMethods<ArchivableOnDeserializingAttribute>(IsValueType, true);
         OnDeserialized = CollectMethods<ArchivableOnDeserializedAttribute>(IsValueType, true);
         
-        UnionCaseTypes = [.. Symbol.UnionCaseTypes.Select(RemoveNullabilityOnCaseType)];
+        UnionCaseTypes = IsUnion ? [.. Symbol.UnionCaseTypes.Select(RemoveNullabilityOnCaseType)] : [];
 
         UnionTags = IsUnion ? CollectUnionTags(referenceSymbols) : [];
 
