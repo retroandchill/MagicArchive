@@ -844,27 +844,13 @@ public class TypeMetadata
             members = Members;
         }
 
-        var classOrStructOrRecord = (IsRecord, IsValueType) switch
-        {
-            (true, true) => "record struct",
-            (true, false) => "record",
-            (false, true) => "struct",
-            (false, false) => "class",
-        };
+        var classOrStructOrRecord = GetClassType(Symbol);
 
         var containingTypeDeclarations = new List<string>();
         var containingType = Symbol.ContainingType;
         while (containingType is not null)
         {
-            containingTypeDeclarations.Add(
-                (containingType.IsRecord, containingType.IsValueType) switch
-                {
-                    (true, true) => $"record struct {containingType.Name}",
-                    (true, false) => $"record {containingType.Name}",
-                    (false, true) => $"struct {containingType.Name}",
-                    (false, false) => $"class {containingType.Name}",
-                }
-            );
+            containingTypeDeclarations.Add($"{GetClassType(containingType)} {containingType.Name}");
             containingType = containingType.ContainingType;
         }
         containingTypeDeclarations.Reverse();
@@ -934,6 +920,17 @@ public class TypeMetadata
         };
 
         return source.ArchivableTemplate(archivableType);
+
+        static string GetClassType(ITypeSymbol typeSymbol)
+        {
+            return typeSymbol.IsUnion ? "union" : (typeSymbol.IsRecord, typeSymbol.IsValueType) switch
+            {
+                (true, true) => "record struct",
+                (true, false) => "record",
+                (false, true) => "struct",
+                (false, false) => "class",
+            };
+        }
     }
 
     private string EmitUnionTemplate(TemplateSource source, SourceProductionContext context)

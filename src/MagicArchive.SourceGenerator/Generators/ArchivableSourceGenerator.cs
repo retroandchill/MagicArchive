@@ -29,7 +29,8 @@ public class ArchivableSourceGenerator : IIncrementalGenerator
                     is ClassDeclarationSyntax
                         or StructDeclarationSyntax
                         or RecordDeclarationSyntax
-                        or InterfaceDeclarationSyntax,
+                        or InterfaceDeclarationSyntax
+                        or UnionDeclarationSyntax,
             (ctx, _) => (TypeDeclarationSyntax)ctx.TargetNode
         );
 

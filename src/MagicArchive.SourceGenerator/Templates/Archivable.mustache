@@ -31,7 +31,7 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
     }
     {{#IsFixedSize}}
 
-    static int IFixedSizeArchivable.Size => {{^IsBlittable}}1 + {{/IsBlittable}}{{#Joined " + " SizeOfTypes}}Unsafe.SizeOf<{{.}}>(){{/Joined}};
+    static int IFixedSizeArchivable.Size => {{^IsBlittable}}1{{/IsBlittable}}{{#SizeOfTypes}} + Unsafe.SizeOf<{{.}}>(){{/SizeOfTypes}};
     {{/IsFixedSize}}
 
     static void IArchivable.RegisterFormatters()
