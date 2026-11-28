@@ -192,7 +192,7 @@ public class MemberMetadata
         return location;
     }
 
-    private static MemberKind ParseMemberKind(
+    public static MemberKind ParseMemberKind(
         ISymbol? memberSymbol,
         ITypeSymbol memberType,
         ReferenceSymbols referenceSymbols

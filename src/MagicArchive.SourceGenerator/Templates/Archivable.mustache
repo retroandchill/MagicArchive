@@ -31,7 +31,7 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
     }
     {{#IsFixedSize}}
 
-    static int IFixedSizeArchivable.Size => {{^IsBlittable}}1 + {{/IsBlittable}}{{#Joined " + " SizeOfTypes}}Unsafe.SizeOf<{{.}}>(){{/Joined}};
+    static int IFixedSizeArchivable.Size => {{^IsBlittable}}1{{/IsBlittable}}{{#SizeOfTypes}} + Unsafe.SizeOf<{{.}}>(){{/SizeOfTypes}};
     {{/IsFixedSize}}
 
     static void IArchivable.RegisterFormatters()
@@ -69,7 +69,31 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
             goto END;
         }
         {{/IsBlittable}}
+    
+        {{#IsUnion}}
+        if (value is null)
+        {
+            writer.WriteNullObjectHeader();
+            goto END;
+        }
 
+        switch (value)
+        {
+            {{#UnionTags}}
+            case {{FullyQualifiedName}} taggedValue:
+                writer.WriteUnionHeader({{Tag}});
+                {{#WriteViaStaticMethod}}
+                {{WriteMethod}}(ref writer, taggedValue);
+                {{/WriteViaStaticMethod}}
+                {{^WriteViaStaticMethod}}
+                writer.{{WriteMethod}}(taggedValue);
+                {{/WriteViaStaticMethod}}
+                break;
+            {{/UnionTags}}
+        }
+            
+        {{/IsUnion}}
+        {{^IsUnion}}
         {{^IsValueType}}
         if (value is null)
         {
@@ -130,6 +154,7 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
         {{.}}
         {{/SerializeMembers}}
         {{/IsTolerant}}
+        {{/IsUnion}}
     END:
         {{#OnSerialized}}
         {{MethodBody}}
@@ -150,6 +175,49 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
         }
 
         {{/IsBlittable}}
+    
+        {{#IsUnion}}
+        if (!reader.TryReadUnionHeader(out var tag))
+        {
+            value = default;
+            goto END;
+        }    
+
+        switch (tag)
+        {
+            {{#UnionTags}}
+            case {{Tag}}:
+            {
+                if (value is {{FullyQualifiedName}} taggedValue)
+                {
+                    {{#ReadViaStaticMethod}}
+                    {{ReadMethod}}(ref reader, ref taggedValue);
+                    {{/ReadViaStaticMethod}}
+                    {{^ReadViaStaticMethod}}
+                    reader.{{ReadMethod}}({{#IsBlittable}}out{{/IsBlittable}}{{^IsBlittable}}ref{{/IsBlittable}} taggedValue);
+                    {{/ReadViaStaticMethod}}
+                    value = taggedValue;
+                }
+                else
+                {
+                    {{#ReadViaStaticMethod}}
+                    value = {{ReadMethod}}(ref reader);
+                    {{/ReadViaStaticMethod}}
+                    {{^ReadViaStaticMethod}}
+                    value = reader.{{ReadMethod}}();
+                    {{/ReadViaStaticMethod}}
+                }
+                break;
+            }
+            {{/UnionTags}}
+            default:
+                ArchiveSerializationException.ThrowInvalidTag(tag, typeof({{TypeName}}));
+                break;
+        }
+            
+        {{/IsUnion}}
+        {{^IsUnion}}
+    
         {{^IsBlittable}}
         if (!reader.TryReadObjectHeader(out var count))
         {
@@ -332,6 +400,7 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
             reader.Advance(deltas[i]);
         }
         {{/IsTolerant}}
+        {{/IsUnion}}
 
     END:
         {{#OnDeserialized}}
