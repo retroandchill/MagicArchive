@@ -66,7 +66,7 @@ public partial class ImplA2 : UnionAbstractClass
 }
 
 [Archivable(GenerateType.NoGenerate)]
-public partial interface IForExternalUnion
+public interface IForExternalUnion
 {
     public int BaseValue { get; set; }
 }
@@ -143,3 +143,34 @@ public abstract partial record AbstractAuditEvent
     [ArchiveOrder(0)]
     public DateTimeOffset EventDate { get; init; }
 }
+
+#if NET11_0_OR_GREATER
+[Archivable]
+[ArchivableUnion(0, typeof(ClosedLeaf1))]
+[ArchivableUnion(1, typeof(ClosedLeaf2))]
+public closed partial record ClosedClassExample;
+
+[Archivable]
+public sealed partial record ClosedLeaf1(string Field1, int Field2) : ClosedClassExample;
+
+[Archivable]
+public sealed partial record ClosedLeaf2(double Field1, decimal Field2) : ClosedClassExample;
+
+[Archivable]
+[ArchivableUnion(0, typeof(ClosedLeaf21))]
+[ArchivableUnion(1, typeof(ClosedLeaf22))]
+[ArchivableUnion(2, typeof(ClosedLeaf23))]
+public closed partial record ClosedClassExample2;
+
+[Archivable]
+public sealed partial record ClosedLeaf21(string Field1, int Field2) : ClosedClassExample2;
+
+public closed record ClosedIntermediate : ClosedClassExample2;
+
+[Archivable]
+public sealed partial record ClosedLeaf22(double Field1, decimal Field2) : ClosedIntermediate;
+
+
+[Archivable]
+public sealed partial record ClosedLeaf23(double Field1, decimal Field2) : ClosedIntermediate;
+#endif

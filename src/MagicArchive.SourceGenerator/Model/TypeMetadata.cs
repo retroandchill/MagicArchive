@@ -4,12 +4,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using JetBrains.Annotations;
 using MagicArchive.SourceGenerator.Utils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Retro.SourceGeneratorUtilities.Utilities.Attributes;
+using Retro.SourceGeneratorUtilities.Utilities.Types;
 
 namespace MagicArchive.SourceGenerator.Model;
 
@@ -650,6 +652,32 @@ public class TypeMetadata
             noError = false;
         }
 
+        if (Symbol.IsClosed)
+        {
+            var (concreteTypes, isHierarchyClosed) = FindAllClosedTypes(Symbol, context.CancellationToken);
+            if (isHierarchyClosed)
+            {
+                var missingTypes = concreteTypes
+                    .Where(x => !UnionTags.Any(y => x.IsAssignableTo(y.Type)))
+                    .ToArray();
+
+                if (missingTypes.Length > 0)
+                {
+                    var missingTypeNames = string.Join(", ", missingTypes.Select(x => x.Name));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            DiagnosticDescriptors.UnionTypeMissingConcreteType,
+                            syntax.Identifier.GetLocation(),
+                            Symbol.Name,
+                            missingTypeNames
+                        )
+                    );
+                    noError = false;
+                }
+            }
+            
+        }
+
         if (GenerateType != GenerateType.Union)
         {
             context.ReportDiagnostic(
@@ -741,6 +769,51 @@ public class TypeMetadata
             noError = false;
         }
         return noError;
+    }
+
+    private (List<INamedTypeSymbol> ConcreteTypes, bool IsHierarchyClosed) FindAllClosedTypes(
+        INamedTypeSymbol typeSymbol, 
+        CancellationToken cancellationToken
+    )
+    {
+        Debug.Assert(typeSymbol.IsClosed);
+        var concreteTypes = new List<INamedTypeSymbol>();
+        var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        var queue = new Queue<INamedTypeSymbol>();
+        
+        queue.Enqueue(typeSymbol);
+        
+        var isHierarchyClosed = true;
+        while (queue.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var current = queue.Dequeue();
+
+            if (!current.IsClosed)
+            {
+                concreteTypes.Add(current);
+
+                if (current.IsAbstract)
+                {
+                    isHierarchyClosed = false;
+                }
+                continue;
+            }
+
+            var info = current.GetClosedDerivedTypeInfo(cancellationToken);
+
+            if (!info.IsComplete)
+            {
+                isHierarchyClosed = false;
+            }
+
+            foreach (var derived in info.ClosedDerivedTypes.Where(visited.Add))
+            {
+                queue.Enqueue(derived);
+            }
+        }
+        
+        return (concreteTypes, isHierarchyClosed);
     }
 
     public string Emit(TemplateSource source, SourceProductionContext context)

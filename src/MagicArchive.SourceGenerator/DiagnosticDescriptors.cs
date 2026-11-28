@@ -307,4 +307,13 @@ public class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+    
+    public static readonly DiagnosticDescriptor UnionTypeMissingConcreteType = new(
+        id: "MAGARCH043",
+        title: "Union type '{0}' is missing concrete type(s): {1}",
+        messageFormat: "The Union type '{0}' is missing concrete type(s): {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
