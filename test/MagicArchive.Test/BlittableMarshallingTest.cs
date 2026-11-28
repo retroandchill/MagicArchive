@@ -158,6 +158,8 @@ public class BlittableMarshallingTest
             Assert.That(BlittableMarshalling.IsBlittable<BlittableStruct2>(), Is.True);
             Assert.That(BlittableMarshalling.IsBlittable<BlittableStruct3>(), Is.True);
             Assert.That(BlittableMarshalling.IsBlittable<BlittableStruct4>(), Is.True);
+            Assert.That(BlittableMarshalling.IsBlittable<BlittableStruct5>(), Is.True);
+            Assert.That(BlittableMarshalling.IsBlittable<MetadataToken>(), Is.True);
 
             Assert.That(BlittableMarshalling.IsBlittable<NonBlittableStruct>(), Is.False);
             Assert.That(BlittableMarshalling.IsBlittable<NonBlittableStruct2>(), Is.False);
