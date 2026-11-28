@@ -34,6 +34,7 @@ public record UnionTag(ushort Tag, ITypeSymbol Type)
     
     public bool WriteViaStaticMethod { get; init; }
     public bool ReadViaStaticMethod { get; init; }
+    public bool IsBlittable { get; init; }
 }
 
 public readonly record struct BlittableRegistration(bool IsBlittable, bool IsComplex, string TypeName);
@@ -60,6 +61,7 @@ public class TypeMetadata
     public ImmutableArray<MethodMetadata> OnDeserializing { get; }
     public ImmutableArray<MethodMetadata> OnDeserialized { get; }
     public ImmutableArray<UnionTag> UnionTags { get; }
+    public ImmutableArray<ITypeSymbol> UnionCaseTypes { get; }
 
     public bool UsesEmptyConstructor => Constructor is null || Constructor.Parameters.IsEmpty;
 
@@ -121,8 +123,23 @@ public class TypeMetadata
         OnSerialized = CollectMethods<ArchivableOnSerializedAttribute>(IsValueType, false);
         OnDeserializing = CollectMethods<ArchivableOnDeserializingAttribute>(IsValueType, true);
         OnDeserialized = CollectMethods<ArchivableOnDeserializedAttribute>(IsValueType, true);
+        
+        UnionCaseTypes = [.. Symbol.UnionCaseTypes.Select(RemoveNullabilityOnCaseType)];
 
         UnionTags = IsUnion ? CollectUnionTags(referenceSymbols) : [];
+
+        return; 
+        ITypeSymbol RemoveNullabilityOnCaseType(ITypeSymbol caseType)
+        {
+            if (caseType is not INamedTypeSymbol namedTypeSymbol) return caseType;
+            
+            if (namedTypeSymbol.EqualsUnconstructedGenericType(referenceSymbols.KnownTypes.Nullable))
+            {
+                caseType = namedTypeSymbol.TypeArguments[0];
+            }
+
+            return caseType;
+        }
     }
 
     private ImmutableArray<UnionTag> CollectUnionTags(ReferenceSymbols referenceSymbols)
@@ -168,9 +185,10 @@ public class TypeMetadata
         {
             return builder.DrainToImmutable();
         }
+        
 
         foreach (var caseType in
-                 Symbol.UnionCaseTypes.Where(x => !seenTypes.Contains(x, SymbolEqualityComparer.Default)))
+                 UnionCaseTypes.Where(x => !seenTypes.Contains(x, SymbolEqualityComparer.Default)))
         {
             string writeMethodName;
             string readMethodName;
@@ -250,7 +268,8 @@ public class TypeMetadata
                 ReadMethod = readMethodName,
                 ReadViaStaticMethod = readViaStaticMethod,
                 WriteMethod = writeMethodName,
-                WriteViaStaticMethod = writeViaStaticMethod
+                WriteViaStaticMethod = writeViaStaticMethod,
+                IsBlittable = memberKind is MemberKind.Blittable or MemberKind.Enum
             });
         }
         
@@ -833,7 +852,7 @@ public class TypeMetadata
                 }
             }
 
-            if (item.Type.IsValueType)
+            if (!IsTypeUnion && item.Type.IsValueType)
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
@@ -864,7 +883,7 @@ public class TypeMetadata
         {
             if (Symbol.IsUnion)
             {
-                return Symbol.UnionCaseTypes.Any(x => SymbolEqualityComparer.Default.Equals(x, type));
+                return UnionCaseTypes.Any(x => SymbolEqualityComparer.Default.Equals(x, type));
             }
             
             if (type is not INamedTypeSymbol namedType)
@@ -1032,7 +1051,12 @@ public class TypeMetadata
 
         static string GetClassType(ITypeSymbol typeSymbol)
         {
-            return typeSymbol.IsUnion ? "union" : (typeSymbol.IsRecord, typeSymbol.IsValueType) switch
+            if (typeSymbol.IsUnion && typeSymbol.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is UnionDeclarationSyntax))
+            {
+                return "union";
+            }
+            
+            return (typeSymbol.IsRecord, typeSymbol.IsValueType) switch
             {
                 (true, true) => "record struct",
                 (true, false) => "record",

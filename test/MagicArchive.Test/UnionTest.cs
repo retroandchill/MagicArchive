@@ -153,6 +153,29 @@ public class UnionTest
             Assert.That(c2, Is.EqualTo(option2).UsingPropertiesComparer());
         }
     }
+
+    [Test]
+    public void CustomUnion()
+    {
+        IntOrBool nullCase = default;
+        IntOrBool integerCase = 123;
+        IntOrBool boolCase = true;
+        
+        var bin1 = ArchiveSerializer.Serialize(nullCase);
+        var bin2 = ArchiveSerializer.Serialize(integerCase);
+        var bin3 = ArchiveSerializer.Serialize(boolCase);
+
+        var c1 = ArchiveSerializer.Deserialize<IntOrBool>(bin1);
+        var c2 = ArchiveSerializer.Deserialize<IntOrBool>(bin2);
+        var c3 = ArchiveSerializer.Deserialize<IntOrBool>(bin3);
+        
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(c1, Is.EqualTo(nullCase));
+            Assert.That(c2, Is.EqualTo(integerCase));
+            Assert.That(c3, Is.EqualTo(boolCase));
+        }
+    }
 #endif
 }
 

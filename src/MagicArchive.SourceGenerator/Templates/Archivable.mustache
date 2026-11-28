@@ -194,7 +194,7 @@ partial {{ClassType}} {{TypeName}} : IArchivable<{{TypeName}}>{{#IsFixedSize}}, 
                     {{ReadMethod}}(ref reader, ref taggedValue);
                     {{/ReadViaStaticMethod}}
                     {{^ReadViaStaticMethod}}
-                    reader.{{ReadMethod}}(ref taggedValue);
+                    reader.{{ReadMethod}}({{#IsBlittable}}out{{/IsBlittable}}{{^IsBlittable}}ref{{/IsBlittable}} taggedValue);
                     {{/ReadViaStaticMethod}}
                     value = taggedValue;
                 }
