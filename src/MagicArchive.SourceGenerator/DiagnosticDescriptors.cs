@@ -95,7 +95,7 @@ public class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SealedTypeCantBeUnion = new(
         id: "MAGARCH010",
         title: "Sealed type can't be union",
-        messageFormat: "The Archivable object '{0}' is sealed type so can't be Union",
+        messageFormat: "The Archivable object '{0}' is sealed type so it can't be a Union",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

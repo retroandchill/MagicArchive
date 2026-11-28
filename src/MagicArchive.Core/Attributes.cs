@@ -46,7 +46,7 @@ public sealed class ArchivableAttribute(GenerateType generateType, SerializeLayo
         : this(GenerateType.Object, serializeLayout) { }
 }
 
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface, AllowMultiple = true, Inherited = false)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, AllowMultiple = true, Inherited = false)]
 public sealed class ArchivableUnionAttribute(ushort tag, Type type) : Attribute
 {
     public ushort Tag { get; } = tag;

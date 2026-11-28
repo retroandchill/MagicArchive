@@ -2,5 +2,10 @@
 <project version="4">
   <component name="TemplateDataLanguageMappings">
     <file url="file://$PROJECT_DIR$/src/MagicArchive.SourceGenerator/Templates/Archivable.mustache" dialect="C#" />
+    <file url="file://$PROJECT_DIR$/src/MagicArchive.SourceGenerator/Templates/Collection.mustache" dialect="C#" />
+    <file url="file://$PROJECT_DIR$/src/MagicArchive.SourceGenerator/Templates/Common.mustache" dialect="C#" />
+    <file url="file://$PROJECT_DIR$/src/MagicArchive.SourceGenerator/Templates/DebugInfo.mustache" dialect="C#" />
+    <file url="file://$PROJECT_DIR$/src/MagicArchive.SourceGenerator/Templates/Union.mustache" dialect="C#" />
+    <file url="file://$PROJECT_DIR$/src/MagicArchive.SourceGenerator/Templates/UnionFormatter.mustache" dialect="C#" />
   </component>
 </project>

@@ -23,6 +23,11 @@ public sealed class TypeCollector : IEnumerable<ITypeSymbol>
         {
             Visit(item.MemberType, visitInterfaces);
         }
+
+        foreach (var caseType in typeMetadata.Symbol.UnionCaseTypes)
+        {
+            Visit(caseType, visitInterfaces);
+        }
     }
 
     private void Visit(ISymbol symbol, bool visitInterfaces)

@@ -86,16 +86,71 @@ public class UnionTest
         var closed1 = new ClosedLeaf1("abcdefg", 123);
         var closed2 = new ClosedLeaf2(0.4, 123.0m);
         
-        var bin1 = ArchiveSerializer.Serialize(closed1);
-        var bin2 = ArchiveSerializer.Serialize(closed2);
+        var bin1 = ArchiveSerializer.Serialize((ClosedClassExample)closed1);
+        var bin2 = ArchiveSerializer.Serialize((ClosedClassExample)closed2);
 
-        var c1 = ArchiveSerializer.Deserialize<ClosedLeaf1>(bin1);
-        var c2 = ArchiveSerializer.Deserialize<ClosedLeaf2>(bin2);
+        var c1 = ArchiveSerializer.Deserialize<ClosedClassExample>(bin1);
+        var c2 = ArchiveSerializer.Deserialize<ClosedClassExample>(bin2);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(c1, Is.EqualTo(closed1).UsingPropertiesComparer());
             Assert.That(c2, Is.EqualTo(closed2).UsingPropertiesComparer());
+        }
+    }
+
+    [Test]
+    public void StandardCSharpUnion()
+    {
+        StandardUnion standard1 = new StandardTypeOne
+        {
+            One = 123,
+        };
+        StandardUnion standard2 = new StandardTypeTwo
+        {
+            One = 123,
+            Two = 456
+        };
+        
+        var bin1 = ArchiveSerializer.Serialize(standard1);
+        var bin2 = ArchiveSerializer.Serialize(standard2);
+
+        var c1 = ArchiveSerializer.Deserialize<StandardUnion>(bin1);
+        var c2 = ArchiveSerializer.Deserialize<StandardUnion>(bin2);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(c1, Is.EqualTo(standard1).UsingPropertiesComparer());
+            Assert.That(c2, Is.EqualTo(standard2).UsingPropertiesComparer());
+        }
+    }
+
+    [Test]
+    public void UnionWithCollections()
+    {
+        WithCollections option1 = new List<int> { 1, 2, 3 };
+        WithCollections option2 = new HashSet<StandardTypeThree>()
+        {
+            new()
+            {
+                One = 3,
+            },
+            new ()
+            {
+                One = null
+            }
+        };
+        
+        var bin1 = ArchiveSerializer.Serialize(option1);
+        var bin2 = ArchiveSerializer.Serialize(option2);
+
+        var c1 = ArchiveSerializer.Deserialize<WithCollections>(bin1);
+        var c2 = ArchiveSerializer.Deserialize<WithCollections>(bin2);
+        
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(c1, Is.EqualTo(option1).UsingPropertiesComparer());
+            Assert.That(c2, Is.EqualTo(option2).UsingPropertiesComparer());
         }
     }
 #endif

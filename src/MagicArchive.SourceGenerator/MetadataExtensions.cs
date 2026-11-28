@@ -49,7 +49,7 @@ internal static class MetadataExtensions
         type = info.GenerateType;
         layout = info.SerializeLayout;
 
-        if (type != GenerateType.Object || symbol is { IsStatic: false, IsAbstract: false })
+        if (type != GenerateType.Object || symbol is { IsUnion: false, IsStatic: false, IsAbstract: false })
             return true;
         type = GenerateType.Union;
         layout = SerializeLayout.Sequential;

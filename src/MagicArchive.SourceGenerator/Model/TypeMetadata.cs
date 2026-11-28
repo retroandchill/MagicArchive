@@ -26,11 +26,14 @@ public enum CollectionKind
 [UsedImplicitly]
 public record AdditionalTypeRegistration(string TypeName, string FormatterName);
 
-public record UnionTag(ushort Tag, INamedTypeSymbol Type)
+public record UnionTag(ushort Tag, ITypeSymbol Type)
 {
     public required string FullyQualifiedName { get; init; }
     public required string WriteMethod { get; init; }
     public required string ReadMethod { get; init; }
+    
+    public bool WriteViaStaticMethod { get; init; }
+    public bool ReadViaStaticMethod { get; init; }
 }
 
 public readonly record struct BlittableRegistration(bool IsBlittable, bool IsComplex, string TypeName);
@@ -48,6 +51,7 @@ public class TypeMetadata
     public bool IsValueType { get; }
     public bool IsBlittable { get; }
     public bool IsUnion { get; }
+    public bool IsTypeUnion { get; }
     public bool IsRecord { get; }
     public bool IsInterfaceOrAbstract { get; }
     public IMethodSymbol? Constructor { get; }
@@ -110,57 +114,147 @@ public class TypeMetadata
         IsValueType = symbol.IsValueType;
         IsBlittable = _reference.KnownTypes.GetBlittableTypeInfo(symbol).IsBlittable;
         IsInterfaceOrAbstract = symbol.TypeKind is TypeKind.Interface || symbol.IsAbstract;
-        IsUnion = symbol.HasAttribute<ArchivableUnionAttribute>();
+        IsUnion = symbol.HasAttribute<ArchivableUnionAttribute>() || symbol.IsUnion;
+        IsTypeUnion = symbol.IsUnion;
         IsRecord = symbol.IsRecord;
         OnSerializing = CollectMethods<ArchivableOnSerializingAttribute>(IsValueType, false);
         OnSerialized = CollectMethods<ArchivableOnSerializedAttribute>(IsValueType, false);
         OnDeserializing = CollectMethods<ArchivableOnDeserializingAttribute>(IsValueType, true);
         OnDeserialized = CollectMethods<ArchivableOnDeserializedAttribute>(IsValueType, true);
 
-        if (IsUnion)
+        UnionTags = IsUnion ? CollectUnionTags(referenceSymbols) : [];
+    }
+
+    private ImmutableArray<UnionTag> CollectUnionTags(ReferenceSymbols referenceSymbols)
+    {
+        var builder = ImmutableArray.CreateBuilder<UnionTag>();
+
+        ushort highestTag = 0;
+        var seenTypes = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        foreach (var info in Symbol.GetArchivableUnionInfos())
         {
-            UnionTags =
-            [
-                .. symbol
-                    .GetArchivableUnionInfos()
-                    .Select(x =>
-                    {
-                        var namedSymbol = (INamedTypeSymbol)x.Type;
-                        var displayName = ToUnionTagTypeFullyQualifiedToString(namedSymbol);
-                        string writeMethodName;
-                        string readMethodName;
-                        if (
-                            x.Type.TryGetArchivableType(out var genType, out _)
-                            && genType
-                                is GenerateType.Object
-                                    or GenerateType.VersionTolerant
-                                    or GenerateType.CircularReference
-                        )
-                        {
-                            writeMethodName = "WriteArchivable";
-                            readMethodName = "ReadArchivable";
-                        }
-                        else
-                        {
-                            writeMethodName = "Write";
-                            readMethodName = "Read";
-                        }
-                        return new UnionTag(x.Tag, namedSymbol)
-                        {
-                            FullyQualifiedName = displayName,
-                            WriteMethod = writeMethodName,
-                            ReadMethod = readMethodName,
-                        };
-                    }),
-            ];
-        }
-        else
-        {
-            UnionTags = [];
+            var namedSymbol = (INamedTypeSymbol)info.Type;
+            var displayName = ToUnionTagTypeFullyQualifiedToString(namedSymbol);
+            string writeMethodName;
+            string readMethodName;
+            if (
+                info.Type.TryGetArchivableType(out var genType, out _)
+                && genType
+                    is GenerateType.Object
+                    or GenerateType.VersionTolerant
+                    or GenerateType.CircularReference
+            )
+            {
+                writeMethodName = "WriteArchivable";
+                readMethodName = "ReadArchivable";
+            }
+            else
+            {
+                writeMethodName = "Write";
+                readMethodName = "Read";
+            }
+            
+            highestTag = Math.Max(highestTag, info.Tag);
+            seenTypes.Add(namedSymbol);
+            builder.Add(new UnionTag(info.Tag, namedSymbol)
+            {
+                FullyQualifiedName = displayName,
+                WriteMethod = writeMethodName,
+                ReadMethod = readMethodName,
+            });
         }
 
-        if (symbol.TypeKind != TypeKind.Class)
-            return;
+        if (!Symbol.IsUnion)
+        {
+            return builder.DrainToImmutable();
+        }
+
+        foreach (var caseType in
+                 Symbol.UnionCaseTypes.Where(x => !seenTypes.Contains(x, SymbolEqualityComparer.Default)))
+        {
+            string writeMethodName;
+            string readMethodName;
+            var writeViaStaticMethod = false;
+            var readViaStaticMethod = false;
+
+            var memberKind = MemberMetadata.ParseMemberKind(null, caseType, referenceSymbols);
+            switch (memberKind)
+            {
+                case MemberKind.Archivable:
+                {
+                    var typeName = caseType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    writeMethodName = "WriteArchivable";
+                    readMethodName = $"ReadArchivable<{typeName}>";
+                    break;
+                }
+                case MemberKind.Nullable:
+                {
+                    var nullableTypeName = (caseType as INamedTypeSymbol)!.TypeArguments[0]
+                        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    writeMethodName = "WriteNullable";
+                    readMethodName = $"ReadNullable<{nullableTypeName}>";
+                    break;
+                }
+                case MemberKind.Blittable:
+                case MemberKind.Enum:
+                {
+                    var typeName = caseType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    writeMethodName = "WriteBlittable";
+                    readMethodName = $"ReadBlittable<{typeName}>";
+                    break;
+                }
+                case MemberKind.String:
+                    writeMethodName = "WriteString";
+                    readMethodName = "ReadString";
+                    break;
+                case MemberKind.ArchivableArray:
+                {
+                    var elementType =
+                        (caseType as IArrayTypeSymbol)!.ElementType.ToDisplayString(SymbolDisplayFormat
+                            .FullyQualifiedFormat);
+                    writeMethodName = "WriteArchivableArray";
+                    readMethodName = $"reader.ReadArchivableArray<{elementType}>";
+                    break;
+                }
+                case MemberKind.ArchivableList:
+                {
+                    var elementType = (caseType as INamedTypeSymbol)!.TypeArguments[0]
+                        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    writeMethodName = $"{ReferenceSymbols.FormatterNamespace}.ListFormatter.Serialize";
+                    readMethodName = $"{ReferenceSymbols.FormatterNamespace}.ListFormatter.Deserialize<{elementType}>";
+                    writeViaStaticMethod = true;
+                    readViaStaticMethod = true;
+                    break;
+                }
+                case MemberKind.Array:
+                {
+                    var elementType =
+                        (caseType as IArrayTypeSymbol)!.ElementType.ToDisplayString(SymbolDisplayFormat
+                            .FullyQualifiedFormat);
+                    writeMethodName = "WriteArray";
+                    readMethodName = $"ReadArray<{elementType}>";
+                    break;
+                }
+                default:
+                {
+                    var typeName = caseType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    writeMethodName = "WriteValue";
+                    readMethodName = $"ReadValue<{typeName}>";
+                    break;
+                }
+            }
+            
+            builder.Add(new UnionTag(++highestTag, caseType)
+            {
+                FullyQualifiedName = caseType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                ReadMethod = readMethodName,
+                ReadViaStaticMethod = readViaStaticMethod,
+                WriteMethod = writeMethodName,
+                WriteViaStaticMethod = writeViaStaticMethod
+            });
+        }
+        
+        return builder.DrainToImmutable();
     }
 
     private IMethodSymbol? ChooseConstructor(INamedTypeSymbol symbol)
@@ -214,13 +308,11 @@ public class TypeMetadata
         if (type.IsGenericType && Symbol.IsGenericType)
         {
             // when generic type, it is unconstructed.( typeof(T<>) ) so construct symbol's T
-            var typeName = string.Join(", ", this.Symbol.TypeArguments.Select(x => x.FullyQualifiedToString()));
+            var typeName = string.Join(", ", Symbol.TypeArguments.Select(x => x.FullyQualifiedToString()));
             return type.FullyQualifiedToString().Replace("<>", "<" + typeName + ">");
         }
-        else
-        {
-            return type.FullyQualifiedToString();
-        }
+
+        return type.FullyQualifiedToString();
     }
 
     private static IEnumerable<BlittableRegistration> GetBlittableSubTypes(
@@ -628,7 +720,7 @@ public class TypeMetadata
             return true;
 
         var noError = true;
-        if (Symbol.IsSealed)
+        if (Symbol is { IsSealed: true, IsUnion: false })
         {
             context.ReportDiagnostic(
                 Diagnostic.Create(
@@ -640,7 +732,7 @@ public class TypeMetadata
             noError = false;
         }
 
-        if (!Symbol.IsAbstract)
+        if (Symbol is { IsAbstract: false, IsUnion: false })
         {
             context.ReportDiagnostic(
                 Diagnostic.Create(
@@ -705,7 +797,7 @@ public class TypeMetadata
             if (Symbol.TypeKind == TypeKind.Interface)
             {
                 // interface, check interfaces.
-                var check = item.Type.IsGenericType
+                var check = item.Type is INamedTypeSymbol { IsGenericType: true }
                     ? item.Type.OriginalDefinition.AllInterfaces.Any(x => x.EqualsUnconstructedGenericType(Symbol))
                     : item.Type.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, Symbol));
 
@@ -725,9 +817,7 @@ public class TypeMetadata
             else
             {
                 // abstract type, check base.
-                var check = item.Type.IsGenericType
-                    ? item.Type.OriginalDefinition.GetAllBaseTypes().Any(x => x.EqualsUnconstructedGenericType(Symbol))
-                    : item.Type.GetAllBaseTypes().Any(x => SymbolEqualityComparer.Default.Equals(x, Symbol));
+                var check = CheckIsValidUnionCase(item.Type);
 
                 if (!check)
                 {
@@ -756,7 +846,7 @@ public class TypeMetadata
                 noError = false;
             }
 
-            if (item.Type.HasAttribute<ArchivableAttribute>())
+            if (item.Type.HasAttribute<ArchivableAttribute>() || IsTypeUnion)
                 continue;
             context.ReportDiagnostic(
                 Diagnostic.Create(
@@ -769,6 +859,21 @@ public class TypeMetadata
             noError = false;
         }
         return noError;
+
+        bool CheckIsValidUnionCase(ITypeSymbol type)
+        {
+            if (Symbol.IsUnion)
+            {
+                return Symbol.UnionCaseTypes.Any(x => SymbolEqualityComparer.Default.Equals(x, type));
+            }
+            
+            if (type is not INamedTypeSymbol namedType)
+                return false;
+
+            return namedType.IsGenericType
+                ? namedType.OriginalDefinition.GetAllBaseTypes().Any(x => x.EqualsUnconstructedGenericType(Symbol))
+                : namedType.GetAllBaseTypes().Any(x => SymbolEqualityComparer.Default.Equals(x, Symbol));
+        }
     }
 
     private (List<INamedTypeSymbol> ConcreteTypes, bool IsHierarchyClosed) FindAllClosedTypes(
@@ -818,7 +923,7 @@ public class TypeMetadata
 
     public string Emit(TemplateSource source, SourceProductionContext context)
     {
-        if (IsUnion)
+        if (IsUnion && !IsTypeUnion)
         {
             return EmitUnionTemplate(source, context);
         }
@@ -866,9 +971,11 @@ public class TypeMetadata
         string[]? sizeofTypes;
         if (fixedSize && GenerateType == GenerateType.Object && IsValueType && callbackCount == 0)
         {
-            sizeofTypes = Members
-                .Select(x => x.Kind == MemberKind.Bool ? "byte" : x.MemberType.FullyQualifiedToString())
-                .ToArray();
+            sizeofTypes =
+            [
+                .. Members
+                    .Select(x => x.Kind == MemberKind.Bool ? "byte" : x.MemberType.FullyQualifiedToString())
+            ];
         }
         else
         {
@@ -903,6 +1010,8 @@ public class TypeMetadata
             SizeOfTypes = sizeofTypes,
             IsValueType,
             IsCustom = isCustom,
+            IsUnion = IsTypeUnion,
+            UnionTags,
             IsBlittable,
             IsTolerant = GenerateType is GenerateType.VersionTolerant or GenerateType.CircularReference,
             IsCircularReference = GenerateType == GenerateType.CircularReference,

@@ -177,4 +177,7 @@ public sealed partial record ClosedLeaf23(double Field1, decimal Field2) : Close
 
 [Archivable]
 public readonly partial union StandardUnion(StandardTypeOne, StandardTypeTwo);
+
+[Archivable]
+public readonly partial union WithCollections(List<int>, HashSet<StandardTypeThree>);
 #endif

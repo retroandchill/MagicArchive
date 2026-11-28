@@ -87,6 +87,24 @@ public static class ListFormatter
         var span = CollectionsMarshalEx.CreateSpan(value, length);
         reader.ReadInto(span);
     }
+
+    public static void ReadList<T>(this ref ArchiveReader reader, ref List<T?>? value)
+    {
+        Deserialize(ref reader, ref value);
+    }
+    
+    public static void ReadList<T>(this ref ArchiveReader reader)
+    {
+        List<T?>? value = null;
+        Deserialize(ref reader, ref value);
+    }
+    
+    public static void WriteList<T, TBufferWriter>(this ref ArchiveWriter<TBufferWriter> writer, List<T?>? value)
+        where TBufferWriter : IBufferWriter<byte>
+        where T : IArchivable<T>
+    {
+        Serialize(ref writer, value);
+    }
 }
 
 public sealed class ListFormatter<T> : ArchiveFormatter<List<T?>>
