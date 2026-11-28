@@ -77,6 +77,28 @@ public class UnionTest
         Assert.That(((Gen2)d2).MyProperty, Is.EqualTo("aabbbC"));
 #pragma warning restore NUnit2045
     }
+
+    
+#if NET11_0_OR_GREATER
+    [Test]
+    public void Closed()
+    {
+        var closed1 = new ClosedLeaf1("abcdefg", 123);
+        var closed2 = new ClosedLeaf2(0.4, 123.0m);
+        
+        var bin1 = ArchiveSerializer.Serialize(closed1);
+        var bin2 = ArchiveSerializer.Serialize(closed2);
+
+        var c1 = ArchiveSerializer.Deserialize<ClosedLeaf1>(bin1);
+        var c2 = ArchiveSerializer.Deserialize<ClosedLeaf2>(bin2);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(c1, Is.EqualTo(closed1).UsingPropertiesComparer());
+            Assert.That(c2, Is.EqualTo(closed2).UsingPropertiesComparer());
+        }
+    }
+#endif
 }
 
 [Archivable(GenerateType.NoGenerate)]

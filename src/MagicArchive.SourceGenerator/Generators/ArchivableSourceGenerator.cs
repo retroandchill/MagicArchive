@@ -109,7 +109,7 @@ public class ArchivableSourceGenerator : IIncrementalGenerator
             if (unionSymbol is null && typeMetadata is { IsUnion: false, GenerateType: GenerateType.NoGenerate })
                 return;
 
-            if (!typeMetadata.Validate(syntax, context, unionSymbol is not null))
+            if (!typeMetadata.Validate(syntax, context, typeMetadata.IsUnion))
                 return;
 
             string? debugInfo;
